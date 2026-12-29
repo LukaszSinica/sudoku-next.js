@@ -3,7 +3,7 @@
 import { Eraser, Pencil } from "lucide-react";
 import { useSudoku } from "@/app/sudokuContext";
 import { Button } from "@/components/ui/button";
-import { isSolved } from "@/lib/game";
+import { remainingDigits } from "@/lib/game";
 import { sudokuNumbers } from "@/utils/generateBoard";
 
 export default function Keyboard() {
@@ -11,10 +11,7 @@ export default function Keyboard() {
   const disabled = game?.status !== "playing";
   const notesMode = game?.notesMode ?? false;
 
-  const remaining = Array<number>(10).fill(9);
-  game?.values.forEach((value, i) => {
-    if (isSolved(game, i)) remaining[value]--;
-  });
+  const remaining = game ? remainingDigits(game) : Array<number>(10).fill(9);
 
   return (
     <div className="flex w-full flex-col gap-2">

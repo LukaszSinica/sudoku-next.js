@@ -86,6 +86,29 @@ test("notes aren't mistakes, and a correct digit clears them from its row", () =
   expect(game.notes[b]).toBe(0);
 });
 
+test("a digit that is placed nine times can't be entered again", () => {
+  const threes = empty.filter((i) => game.solution[i] === 3);
+  const [other, wrong] = empty.filter((i) => game.solution[i] !== 3);
+
+  // A wrong three doesn't use one up.
+  threes.slice(1).forEach((i) => enter(i, 3));
+  enter(wrong, 3);
+  enter(threes[0], 3);
+  expect(game.values[threes[0]]).toBe(3);
+  expect(game.mistakes).toBe(1);
+
+  const before = game;
+  enter(other, 3);
+  act({ type: "toggleNotes" });
+  enter(other, 3);
+  expect(game).toMatchObject({
+    values: before.values,
+    notes: before.notes,
+    mistakes: 1,
+    score: before.score,
+  });
+});
+
 test("the clock skips the time spent paused", () => {
   act(
     { type: "pause", now: 1000 },

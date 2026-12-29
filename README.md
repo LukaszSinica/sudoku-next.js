@@ -96,7 +96,7 @@ npm test
 ## How to Play
 
 1. **Select a cell** with a click or the arrow keys
-2. **Enter a digit** with the keypad or the keys 1-9. Correct digits are locked, wrong ones turn red and count as a mistake
+2. **Enter a digit** with the keypad or the keys 1-9. Correct digits are locked, wrong ones turn red and count as a mistake. A digit that is already placed nine times is blocked
 3. **Take notes** with the Notes button or the N key
 4. **Erase** a wrong digit or notes with the Erase button, Backspace, Delete or 0
 5. **Solve the board** before you make 3 mistakes
