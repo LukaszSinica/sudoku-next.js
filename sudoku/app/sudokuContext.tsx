@@ -1,158 +1,156 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import generateBoard, { getDailySeed } from '@/utils/generateBoard';
+import {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useReducer,
+} from "react";
+import {
+  createGame,
+  dailyPuzzleId,
+  Direction,
+  Game,
+  gameReducer,
+  hasProgress,
+  Mode,
+  modeOf,
+  randomPuzzleId,
+} from "@/lib/game";
+import { recordResult } from "@/lib/ranking";
+import { loadGame, loadMode, saveGame } from "@/lib/storage";
 
 interface SudokuContextType {
-  board: number[][];
-  initialBoard: number[][];
-  solution: number[][];
-  selectedCell: { row: number; col: number } | null;
-  invalidCells: Set<string>;
-  errorCount: number;
-  gameOver: boolean;
-  dailySeed: number;
-  setBoard: React.Dispatch<React.SetStateAction<number[][]>>;
-  setSelectedCell: React.Dispatch<React.SetStateAction<{ row: number; col: number } | null>>;
-  setInvalidCells: React.Dispatch<React.SetStateAction<Set<string>>>;
-  setErrorCount: React.Dispatch<React.SetStateAction<number>>;
-  setGameOver: React.Dispatch<React.SetStateAction<boolean>>;
-  handleCellClick: (row: number, col: number) => void;
-  handleNumberClick: (value: number) => void;
-  handleRestart: () => void;
-  getCellColor: (row: number, col: number, cell: number) => string;
-  isValidMove: (row: number, col: number, value: number) => boolean;
+  /** Null until the game is loaded in the browser. */
+  game: Game | null;
+  select: (index: number) => void;
+  enterDigit: (digit: number) => void;
+  erase: () => void;
+  toggleNotes: () => void;
+  restart: () => void;
+  newRandomGame: () => void;
+  switchMode: (mode: Mode) => void;
 }
 
 const SudokuContext = createContext<SudokuContextType | undefined>(undefined);
 
-export function SudokuProvider({ children }: { children: ReactNode }) {
-  const [board, setBoard] = useState<number[][]>(
-    Array(9).fill(0).map(() => Array(9).fill(0))
-  );
-  const [initialBoard, setInitialBoard] = useState<number[][]>(
-    Array(9).fill(0).map(() => Array(9).fill(0))
-  );
-  const [solution, setSolution] = useState<number[][]>(
-    Array(9).fill(0).map(() => Array(9).fill(0))
-  );
-  const [selectedCell, setSelectedCell] = useState<{ row: number; col: number } | null>(null);
-  const [invalidCells, setInvalidCells] = useState<Set<string>>(new Set());
-  const [errorCount, setErrorCount] = useState(0);
-  const [gameOver, setGameOver] = useState(false);
-  const [dailySeed, setDailySeed] = useState<number>(0);
+/** The saved game of a mode if it's still current, otherwise a new one. */
+function openGame(mode: Mode): Game {
+  const saved = loadGame(mode);
+  const today = dailyPuzzleId(new Date());
+  if (saved && (mode === "random" || saved.puzzleId === today)) return saved;
+  return createGame(mode === "daily" ? today : randomPuzzleId());
+}
 
-  useEffect(() => {
-    const seed = getDailySeed();
-    setDailySeed(seed);
-    const { puzzle, solution } = generateBoard(40, seed);
-    setBoard(puzzle.map(row => [...row]));
-    setInitialBoard(puzzle.map(row => [...row]));
-    setSolution(solution);
+export function SudokuProvider({ children }: { children: ReactNode }) {
+  const [game, dispatch] = useReducer(gameReducer, null);
+
+  const startGame = useCallback((next: Game) => {
+    dispatch({ type: "load", game: next });
+    if (!document.hidden) dispatch({ type: "resume", now: Date.now() });
   }, []);
 
+  // The puzzle depends on the date and on storage, so it can't be prerendered.
+  useEffect(() => startGame(openGame(loadMode())), [startGame]);
+
   useEffect(() => {
-    const handleKeyPress = (e: KeyboardEvent) => {
-      if (gameOver || !selectedCell) return;
-      
-      const key = e.key;
-      if (key >= '1' && key <= '9') {
-        handleNumberClick(parseInt(key));
-      } else if (key === 'Backspace' || key === 'Delete' || key === '0') {
-        const { row, col } = selectedCell;
-        if (initialBoard[row][col] === 0) {
-          const newBoard = board.map(r => [...r]);
-          newBoard[row][col] = 0;
-          setBoard(newBoard);
-          
-          const cellKey = `${row}-${col}`;
-          const newInvalidCells = new Set(invalidCells);
-          newInvalidCells.delete(cellKey);
-          setInvalidCells(newInvalidCells);
-        }
+    if (!game) return;
+    saveGame(game, Date.now());
+    if (game.status === "won" && game.finishedAt !== null) {
+      recordResult({
+        puzzleId: game.puzzleId,
+        score: game.score,
+        timeMs: game.elapsedMs,
+        mistakes: game.mistakes,
+        finishedAt: game.finishedAt,
+      });
+    }
+  }, [game]);
+
+  // The clock stops while the tab is hidden.
+  useEffect(() => {
+    if (!game) return;
+    const onVisibilityChange = () => {
+      const now = Date.now();
+      if (document.hidden) {
+        // Save right away: the page may be closing.
+        saveGame(game, now);
+        dispatch({ type: "pause", now });
+        return;
+      }
+      const isOldDaily =
+        modeOf(game) === "daily" && game.puzzleId !== dailyPuzzleId(new Date());
+      if (isOldDaily && (game.status !== "playing" || !hasProgress(game))) {
+        startGame(openGame("daily"));
+      } else {
+        dispatch({ type: "resume", now });
       }
     };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [game, startGame]);
 
-    window.addEventListener('keydown', handleKeyPress);
-    return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [selectedCell, gameOver, board, initialBoard, invalidCells]);
-
-  const isValidMove = (row: number, col: number, value: number): boolean => {
-    return solution[row][col] === value;
+  const select = useCallback(
+    (index: number) => dispatch({ type: "select", index }),
+    []
+  );
+  const enterDigit = useCallback(
+    (digit: number) => dispatch({ type: "enter", digit, now: Date.now() }),
+    []
+  );
+  const erase = useCallback(() => dispatch({ type: "erase" }), []);
+  const toggleNotes = useCallback(() => dispatch({ type: "toggleNotes" }), []);
+  const restart = () => dispatch({ type: "restart", now: Date.now() });
+  const newRandomGame = () => {
+    // Coming from the daily puzzle, don't throw away an unfinished random one.
+    const saved = game && modeOf(game) === "daily" ? loadGame("random") : null;
+    startGame(
+      saved?.status === "playing" ? saved : createGame(randomPuzzleId())
+    );
+  };
+  const switchMode = (mode: Mode) => {
+    if (game) saveGame(game, Date.now());
+    startGame(openGame(mode));
   };
 
-  const handleCellClick = (row: number, col: number) => {
-    if (gameOver) return;
-    if (initialBoard[row][col] === 0) {
-      setSelectedCell({ row, col });
-    }
-  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Leave browser shortcuts such as Ctrl+1 and open dialogs alone.
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
 
-  const handleNumberClick = (value: number) => {
-    if (!selectedCell || gameOver) return;
-
-    const { row, col } = selectedCell;
-    const newBoard = board.map(r => [...r]);
-    newBoard[row][col] = value;
-    setBoard(newBoard);
-
-    const cellKey = `${row}-${col}`;
-    const newInvalidCells = new Set(invalidCells);
-
-    if (!isValidMove(row, col, value)) {
-      newInvalidCells.add(cellKey);
-      const newErrorCount = errorCount + 1;
-      setErrorCount(newErrorCount);
-      
-      if (newErrorCount >= 3) {
-        setGameOver(true);
+      const { key } = event;
+      if (key.startsWith("Arrow")) {
+        event.preventDefault();
+        dispatch({ type: "moveSelection", direction: key as Direction });
+      } else if (event.repeat) {
+        return;
+      } else if (/^[1-9]$/.test(key)) {
+        enterDigit(Number(key));
+      } else if (key === "Backspace" || key === "Delete" || key === "0") {
+        erase();
+      } else if (key.toLowerCase() === "n") {
+        toggleNotes();
       }
-    } else {
-      newInvalidCells.delete(cellKey);
-    }
-
-    setInvalidCells(newInvalidCells);
-  };
-
-  const handleRestart = () => {
-    const { puzzle, solution } = generateBoard(40, dailySeed);
-    setBoard(puzzle.map(row => [...row]));
-    setInitialBoard(puzzle.map(row => [...row]));
-    setSolution(solution);
-    setErrorCount(0);
-    setGameOver(false);
-    setInvalidCells(new Set());
-    setSelectedCell(null);
-  };
-
-  const getCellColor = (row: number, col: number, cell: number): string => {
-    if (cell === 0) return "text-zinc-900 dark:text-zinc-100";
-    if (initialBoard[row][col] !== 0) return "text-zinc-900 dark:text-zinc-100 font-bold";
-    if (invalidCells.has(`${row}-${col}`)) return "text-red-600 dark:text-red-400";
-    return "text-blue-600 dark:text-blue-400";
-  };
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [enterDigit, erase, toggleNotes]);
 
   return (
     <SudokuContext.Provider
       value={{
-        board,
-        initialBoard,
-        solution,
-        selectedCell,
-        invalidCells,
-        errorCount,
-        gameOver,
-        dailySeed,
-        setBoard,
-        setSelectedCell,
-        setInvalidCells,
-        setErrorCount,
-        setGameOver,
-        handleCellClick,
-        handleNumberClick,
-        handleRestart,
-        getCellColor,
-        isValidMove,
+        game,
+        select,
+        enterDigit,
+        erase,
+        toggleNotes,
+        restart,
+        newRandomGame,
+        switchMode,
       }}
     >
       {children}
@@ -163,7 +161,7 @@ export function SudokuProvider({ children }: { children: ReactNode }) {
 export function useSudoku() {
   const context = useContext(SudokuContext);
   if (context === undefined) {
-    throw new Error('useSudoku must be used within a SudokuProvider');
+    throw new Error("useSudoku must be used within a SudokuProvider");
   }
   return context;
 }

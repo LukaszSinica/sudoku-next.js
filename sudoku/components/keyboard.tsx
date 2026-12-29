@@ -1,24 +1,59 @@
-"use client"
-import { sudokuNumbers } from '@/utils/generateBoard';
-import { useSudoku } from '@/app/sudokuContext';
+"use client";
 
+import { Eraser, Pencil } from "lucide-react";
+import { useSudoku } from "@/app/sudokuContext";
+import { Button } from "@/components/ui/button";
+import { isSolved } from "@/lib/game";
+import { sudokuNumbers } from "@/utils/generateBoard";
 
 export default function Keyboard() {
-    const { handleNumberClick, gameOver } = useSudoku();
-    return (
-        <div className="grid grid-cols-9 sm:flex gap-1 sm:gap-2 w-full sm:w-auto px-2 sm:px-0">
-            {sudokuNumbers.map((num) => (
-            <button
-                key={num}
-                onClick={() => handleNumberClick(num)}
-                disabled={gameOver}
-                className={`w-full sm:w-12 h-10 sm:h-12 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:bg-zinc-300 dark:active:bg-zinc-600 text-base sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 transition-colors ${
-                gameOver ? 'opacity-50 cursor-not-allowed' : ''
-                }`}
-            >
-                {num}
-            </button>
-            ))}
-        </div>
-  )
+  const { game, enterDigit, erase, toggleNotes } = useSudoku();
+  const disabled = game?.status !== "playing";
+  const notesMode = game?.notesMode ?? false;
+
+  const remaining = Array<number>(10).fill(9);
+  game?.values.forEach((value, i) => {
+    if (isSolved(game, i)) remaining[value]--;
+  });
+
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <div className="grid grid-cols-9 gap-1 md:grid-cols-3 md:gap-2">
+        {sudokuNumbers.map((digit) => (
+          <Button
+            key={digit}
+            variant="secondary"
+            onClick={() => enterDigit(digit)}
+            disabled={disabled || remaining[digit] === 0}
+            aria-label={`${digit}, ${remaining[digit]} left`}
+            className="h-14 touch-manipulation flex-col gap-0 px-0 active:scale-90 md:h-16"
+          >
+            <span className="text-xl font-bold leading-tight">{digit}</span>
+            <span className="text-xs font-normal text-muted-foreground">
+              {game ? remaining[digit] : ""}
+            </span>
+          </Button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          variant={notesMode ? "default" : "outline"}
+          aria-pressed={notesMode}
+          onClick={toggleNotes}
+          disabled={disabled}
+          className="h-11"
+        >
+          <Pencil /> Notes {notesMode ? "on" : "off"}
+        </Button>
+        <Button
+          variant="outline"
+          onClick={erase}
+          disabled={disabled}
+          className="h-11"
+        >
+          <Eraser /> Erase
+        </Button>
+      </div>
+    </div>
+  );
 }

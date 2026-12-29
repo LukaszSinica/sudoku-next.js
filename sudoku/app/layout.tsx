@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Sudoku",
-  description: "Sudoku game",
+  description: "A new sudoku puzzle every day",
 };
 
 export default function RootLayout({
