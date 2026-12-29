@@ -121,6 +121,15 @@ export function isSolved(game: Game, index: number): boolean {
   return game.values[index] === game.solution[index];
 }
 
+/** How many of each digit are still missing, by digit. Wrong ones don't count. */
+export function remainingDigits(game: Game): number[] {
+  const remaining = Array<number>(10).fill(9);
+  game.values.forEach((value, i) => {
+    if (isSolved(game, i)) remaining[value]--;
+  });
+  return remaining;
+}
+
 export function timeBonus(elapsedMs: number): number {
   return Math.max(0, POINTS.bonusTimeSeconds - Math.floor(elapsedMs / 1000));
 }
@@ -130,6 +139,8 @@ function enterDigit(game: Game, digit: number, now: number): Game {
   if (game.status !== "playing" || index === null || isSolved(game, index)) {
     return game;
   }
+  // All nine are placed, so another one can only be a slip.
+  if (remainingDigits(game)[digit] === 0) return game;
 
   if (game.notesMode) {
     if (game.values[index] !== 0) return game;
