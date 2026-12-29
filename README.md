@@ -8,14 +8,15 @@ A modern, interactive Sudoku game built with Next.js, React, and TypeScript. Fea
 
 ## Features
 
-- **Daily Puzzle**: New Sudoku puzzle generated daily with seeded randomization
-- **Interactive Gameplay**: Click-to-select cells and number input with visual feedback
-- **Smart Validation**: Real-time move validation with error tracking
-- **Game Over System**: Three strikes rule - game ends after 3 mistakes
-- **Dark Mode**: Beautiful dark theme support for comfortable playing
-- **Responsive Design**: Works seamlessly across desktop and mobile devices
-- **Visual Feedback**: Color-coded cells to distinguish between initial numbers, user input, and errors
-- **Restart Option**: Replay the same daily puzzle after game over
+- **Daily Puzzle**: The same puzzle for everyone on a given date, always with exactly one solution
+- **Random Puzzles**: Play as many as you like; switching modes keeps your progress in both
+- **Score and Ranking**: Points for every correct digit, saved in a local top 10
+- **Notes**: Pencil marks that clear themselves when a digit is placed
+- **Keyboard and Touch**: Arrow keys, digits and shortcuts, or the on-screen keypad
+- **Game Over System**: The game ends after 3 mistakes
+- **Saved Progress**: Reloading the page keeps the board, the clock and the mistakes
+- **Animations**: Turned off when the system asks for reduced motion
+- **Dark Mode** and a **responsive layout**
 
 ## Tech Stack
 
@@ -86,46 +87,49 @@ Run ESLint to check code quality:
 npm run lint
 ```
 
+Run the unit tests:
+
+```bash
+npm test
+```
+
 ## How to Play
 
-1. **Select a Cell**: Click on any empty cell (cells with initial numbers cannot be changed)
-2. **Enter a Number**: Click on a number button (1-9) to fill the selected cell
-3. **Validation**: The game automatically validates your moves:
-   - Valid moves appear in blue
-   - Invalid moves appear in red and count as an error
-4. **Win or Lose**: 
-   - Make 3 mistakes and the game ends
-   - Complete the puzzle correctly to win
-5. **Restart**: Click the "Restart" button to replay the same daily puzzle
+1. **Select a cell** with a click or the arrow keys
+2. **Enter a digit** with the keypad or the keys 1-9. Correct digits are locked, wrong ones turn red and count as a mistake
+3. **Take notes** with the Notes button or the N key
+4. **Erase** a wrong digit or notes with the Erase button, Backspace, Delete or 0
+5. **Solve the board** before you make 3 mistakes
+
+## Scoring
+
+| Event | Points |
+| --- | --- |
+| Correct digit | 100 |
+| Streak | +10 for each correct digit in a row before it, up to +100 |
+| Completed row, column or box | 150 each |
+| Mistake | -100 (never below 0) and the streak ends |
+| Solved board | 1 for every second left of 30 minutes |
+| Solved without mistakes | 1000 |
+
+Only solved puzzles enter the ranking, and only the first win on each puzzle counts. The ranking is kept in the browser's local storage, so it isn't shared between devices.
 
 ## Project Structure
 
 ```
-sudoku-next.js/
-├── sudoku/
-│   ├── app/
-│   │   ├── page.tsx          # Main game component
-│   │   ├── layout.tsx        # Root layout with fonts and metadata
-│   │   ├── globals.css       # Global styles
-│   │   └── favicon.ico       # Favicon
-│   ├── utils/
-│   │   └── generateBoard.ts  # Sudoku puzzle generation logic
-│   ├── public/               # Static assets
-│   ├── package.json          # Project dependencies
-│   ├── next.config.ts        # Next.js configuration
-│   ├── tsconfig.json         # TypeScript configuration
-│   └── eslint.config.mjs     # ESLint configuration
-└── README.md                 # This file
+sudoku/
+├── app/
+│   ├── page.tsx             # Page layout
+│   └── sudokuContext.tsx    # Connects the game to React, storage and the keyboard
+├── components/              # Board, cells, keypad, stats, dialogs
+├── lib/
+│   ├── game.ts              # Rules and scoring (a pure reducer)
+│   ├── ranking.ts           # Ranking store
+│   └── storage.ts           # Saved games in local storage
+├── tests/                   # Unit tests
+└── utils/
+    └── generateBoard.ts     # Puzzle generator and solver
 ```
-
-## Game Logic
-
-The game includes several key features:
-
-- **Seeded Random Generation**: Uses a daily seed based on the current date to ensure everyone gets the same puzzle each day
-- **Backtracking Algorithm**: Generates valid Sudoku puzzles by filling the board recursively
-- **Difficulty Settings**: Currently set to 40 empty cells (medium difficulty)
-- **Validation Rules**: Checks rows, columns, and 3x3 squares for duplicate numbers
 
 ## Development
 
@@ -134,13 +138,8 @@ The game includes several key features:
 - **Next.js App Router**: Modern React framework with server and client components
 - **TypeScript**: Type-safe development experience
 - **Tailwind CSS**: Utility-first CSS framework for rapid UI development
-- **React Hooks**: useState and useEffect for state management
+- **React Hooks**: useReducer and context for state management
 - **Geist Font**: Beautiful font family from Vercel
-
-### Key Components
-
-- `page.tsx`: Main game component with all game logic and UI
-- `generateBoard.ts`: Sudoku puzzle generation with seeded randomization
 
 ## Deployment
 
